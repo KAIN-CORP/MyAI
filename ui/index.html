@@ -1,0 +1,2243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KAIN</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  :root {
+    --bg-main: #1F1E1D;
+    --bg-sidebar: #181716;
+    --bg-card: #282725;
+    --bg-card-hover: #32302D;
+    --bg-input: #262523;
+    --border-subtle: #33312E;
+    --border-hover: #45423E;
+    --text-primary: #ECECEC;
+    --text-secondary: #A09D98;
+    --text-muted: #726F6B;
+    --accent-claude: #D97757;
+    --accent-claude-hover: #E2886A;
+    --accent-claude-faint: rgba(217, 119, 87, 0.12);
+    --accent-cyan: #00D4FF;
+    --accent-cyan-glow: rgba(0, 212, 255, 0.35);
+    --accent-green: #34D399;
+    --accent-red: #F87171;
+    --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', Helvetica, Arial, sans-serif;
+    --font-mono: 'Consolas', 'Menlo', 'Monaco', 'Courier New', monospace;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    overflow: hidden;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #app-root {
+    display: flex;
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+
+  /* ── 3D HOLOGRAPHIC CANVAS ── */
+  #holo-container {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0.18;
+    transition: opacity 0.5s ease;
+  }
+  #holo-container.boosted {
+    opacity: 0.75;
+  }
+  #holo-container.fullscreen-hud {
+    opacity: 0.95;
+    pointer-events: auto;
+    z-index: 40;
+    background: rgba(10, 12, 16, 0.92);
+  }
+  #three-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* ── SIDEBAR (CLAUDE STYLE) ── */
+  #sidebar {
+    width: 260px;
+    height: 100%;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    z-index: 10;
+    flex-shrink: 0;
+    transition: width 0.25s ease, transform 0.25s ease;
+  }
+  #sidebar.collapsed {
+    width: 0;
+    transform: translateX(-100%);
+    overflow: hidden;
+    border-right: none;
+  }
+
+  .sidebar-header {
+    padding: 16px 14px 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .brand-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: var(--text-primary);
+  }
+
+  .claude-star {
+    width: 22px;
+    height: 22px;
+    fill: var(--accent-claude);
+    filter: drop-shadow(0 0 8px rgba(217, 119, 87, 0.4));
+  }
+
+  .btn-new-chat {
+    margin: 4px 12px 12px 12px;
+    padding: 10px 14px;
+    background: transparent;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    color: var(--text-primary);
+    font-size: 13.5px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .btn-new-chat:hover {
+    background: var(--bg-card);
+    border-color: var(--border-hover);
+  }
+
+  .sidebar-section-title {
+    padding: 12px 16px 6px 16px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+  }
+
+  .sidebar-nav {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .sidebar-nav::-webkit-scrollbar {
+    width: 4px;
+  }
+  .sidebar-nav::-webkit-scrollbar-thumb {
+    background: var(--border-subtle);
+    border-radius: 4px;
+  }
+
+  .nav-item {
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nav-item:hover {
+    background: var(--bg-card);
+    color: var(--text-primary);
+  }
+  .nav-item.active {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+  .nav-item svg {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    opacity: 0.7;
+  }
+
+  .sidebar-footer {
+    padding: 12px 14px;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .user-badge {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .user-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #3B3835;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 12px;
+    border: 1px solid var(--border-hover);
+  }
+  .user-details {
+    display: flex;
+    flex-direction: column;
+  }
+  .user-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.2;
+  }
+  .user-role {
+    font-size: 11px;
+    color: var(--accent-green);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .user-role::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent-green);
+  }
+
+  /* ── MAIN CONTENT AREA ── */
+  #main-pane {
+    flex: 1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    background: var(--bg-main);
+    z-index: 10;
+    min-width: 0;
+  }
+
+  /* ── TOP HEADER (CLAUDE DESKTOP STYLE) ── */
+  .app-header {
+    height: 52px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border-subtle);
+    background: rgba(31, 30, 29, 0.85);
+    backdrop-filter: blur(12px);
+    z-index: 15;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .icon-btn:hover {
+    background: var(--bg-card);
+    border-color: var(--border-subtle);
+    color: var(--text-primary);
+  }
+
+  /* ── MODEL SELECTOR POPOVER ── */
+  .model-selector-wrapper {
+    position: relative;
+  }
+
+  .model-selector {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .model-selector:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--border-hover);
+  }
+
+  .model-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    width: 310px;
+    background: #252422;
+    border: 1px solid var(--border-hover);
+    border-radius: 12px;
+    padding: 8px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    z-index: 100;
+  }
+  .model-popover.open {
+    display: flex;
+  }
+
+  .popover-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    padding: 6px 8px 4px 8px;
+  }
+
+  .popover-item {
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.12s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .popover-item:hover {
+    background: #32302D;
+  }
+  .popover-item.active {
+    background: rgba(217, 119, 87, 0.12);
+    border: 1px solid rgba(217, 119, 87, 0.3);
+  }
+  .popover-item .item-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .popover-item.active .item-title {
+    color: var(--accent-claude);
+  }
+  .popover-item .item-desc {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    line-height: 1.3;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .status-pill {
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 11.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    letter-spacing: 0.3px;
+    transition: all 0.2s ease;
+  }
+  .status-pill.standby {
+    color: var(--text-secondary);
+  }
+  .status-pill.listening {
+    color: var(--accent-cyan);
+    border-color: rgba(0, 212, 255, 0.4);
+    box-shadow: 0 0 10px rgba(0, 212, 255, 0.2);
+  }
+  .status-pill.processing {
+    color: var(--accent-claude);
+    border-color: rgba(217, 119, 87, 0.4);
+    box-shadow: 0 0 10px rgba(217, 119, 87, 0.2);
+  }
+  .status-pill.speaking {
+    color: var(--accent-green);
+    border-color: rgba(52, 211, 153, 0.4);
+    box-shadow: 0 0 10px rgba(52, 211, 153, 0.2);
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .status-pill.listening .status-dot {
+    animation: pulse 1s infinite alternate;
+  }
+  @keyframes pulse {
+    from { opacity: 0.4; transform: scale(0.8); }
+    to { opacity: 1; transform: scale(1.2); }
+  }
+
+  .btn-holo-toggle {
+    padding: 5px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(0, 212, 255, 0.08);
+    border: 1px solid rgba(0, 212, 255, 0.25);
+    color: var(--accent-cyan);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .btn-holo-toggle:hover {
+    background: rgba(0, 212, 255, 0.18);
+    border-color: rgba(0, 212, 255, 0.5);
+    box-shadow: 0 0 12px rgba(0, 212, 255, 0.25);
+  }
+
+  /* ── CHAT SCROLL STREAM ── */
+  #chat-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    scroll-behavior: smooth;
+  }
+  #chat-container::-webkit-scrollbar {
+    width: 6px;
+  }
+  #chat-container::-webkit-scrollbar-thumb {
+    background: var(--border-subtle);
+    border-radius: 4px;
+  }
+
+  .chat-inner {
+    width: 100%;
+    max-width: 760px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  /* ── WELCOME SCREEN (CLAUDE DESKTOP) ── */
+  #welcome-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    margin: 40px auto 20px auto;
+    max-width: 540px;
+  }
+
+  .welcome-star-ring {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    background: var(--accent-claude-faint);
+    border: 1px solid rgba(217, 119, 87, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 20px;
+    box-shadow: 0 8px 24px rgba(217, 119, 87, 0.15);
+  }
+  .welcome-star-ring svg {
+    width: 32px;
+    height: 32px;
+    fill: var(--accent-claude);
+  }
+
+  .welcome-title {
+    font-size: 26px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+    letter-spacing: -0.3px;
+  }
+
+  .welcome-subtitle {
+    font-size: 14.5px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin-bottom: 28px;
+  }
+
+  .quick-cards-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .quick-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 14px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .quick-card:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--border-hover);
+    transform: translateY(-1px);
+  }
+  .quick-card-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .quick-card-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.35;
+  }
+
+  /* ── MESSAGE BUBBLES ── */
+  .message-row {
+    display: flex;
+    width: 100%;
+    animation: fadeIn 0.2s ease forwards;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .message-row.user {
+    justify-content: flex-end;
+  }
+  .message-row.kain {
+    justify-content: flex-start;
+  }
+
+  .user-bubble {
+    max-width: 80%;
+    background: #2D2C2A;
+    border: 1px solid var(--border-hover);
+    border-radius: 18px 18px 4px 18px;
+    padding: 12px 18px;
+    color: var(--text-primary);
+    font-size: 14.5px;
+    line-height: 1.55;
+    user-select: text;
+    word-break: break-word;
+  }
+
+  .kain-msg-wrapper {
+    display: flex;
+    gap: 14px;
+    max-width: 90%;
+    align-items: flex-start;
+  }
+
+  .kain-avatar-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--accent-claude-faint);
+    border: 1px solid rgba(217, 119, 87, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .kain-avatar-icon svg {
+    width: 17px;
+    height: 17px;
+    fill: var(--accent-claude);
+  }
+
+  .kain-bubble {
+    color: var(--text-primary);
+    font-size: 14.5px;
+    line-height: 1.6;
+    user-select: text;
+    word-break: break-word;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .kain-bubble p {
+    margin-bottom: 4px;
+  }
+  .kain-bubble p:last-child {
+    margin-bottom: 0;
+  }
+  .kain-bubble h3, .kain-bubble h4 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 6px 0 2px 0;
+  }
+  .kain-bubble ul, .kain-bubble ol {
+    margin: 2px 0 6px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .kain-bubble li {
+    line-height: 1.5;
+  }
+  .kain-bubble code {
+    font-family: var(--font-mono);
+    background: #262523;
+    padding: 2px 5px;
+    border-radius: 4px;
+    font-size: 13px;
+    border: 1px solid var(--border-subtle);
+  }
+
+  /* ── PERMISSION CARD (INLINE) ── */
+  .perm-card {
+    background: #2B2824;
+    border: 1px solid #D97757;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 4px 16px rgba(217, 119, 87, 0.15);
+  }
+  .perm-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #F87171;
+  }
+  .perm-desc {
+    font-size: 13px;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    background: #1F1E1D;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+  }
+  .perm-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+  }
+  .btn-perm {
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: all 0.15s ease;
+  }
+  .btn-perm.allow {
+    background: var(--accent-green);
+    color: #052E16;
+  }
+  .btn-perm.allow:hover {
+    filter: brightness(1.1);
+  }
+  .btn-perm.deny {
+    background: #3B3835;
+    color: var(--text-primary);
+  }
+  .btn-perm.deny:hover {
+    background: #484542;
+  }
+
+  /* ── BOTTOM INPUT AREA (CLAUDE DESKTOP STYLE) ── */
+  #input-outer-wrap {
+    width: 100%;
+    padding: 0 20px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    z-index: 20;
+    background: linear-gradient(180deg, transparent 0%, var(--bg-main) 20%);
+  }
+
+  .input-box-container {
+    width: 100%;
+    max-width: 760px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-hover);
+    border-radius: 16px;
+    padding: 12px 14px 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .input-box-container:focus-within {
+    border-color: #55524E;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.38);
+  }
+
+  #user-textarea {
+    width: 100%;
+    min-height: 44px;
+    max-height: 180px;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    line-height: 1.5;
+    resize: none;
+  }
+  #user-textarea::placeholder {
+    color: var(--text-muted);
+  }
+
+  .input-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sys-badge {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+    background: #1C1B1A;
+    border: 1px solid var(--border-subtle);
+    padding: 4px 8px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mic-button {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: transparent;
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mic-button:hover {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border-color: var(--border-hover);
+  }
+  .mic-button.recording {
+    background: rgba(248, 113, 113, 0.15);
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+    animation: micPulse 1s infinite alternate;
+  }
+  @keyframes micPulse {
+    from { transform: scale(1); }
+    to { transform: scale(1.08); }
+  }
+
+  .send-button {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--border-subtle);
+    border: none;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .send-button.active {
+    background: var(--accent-claude);
+    color: #FFFFFF;
+    cursor: pointer;
+  }
+  .send-button.active:hover {
+    background: var(--accent-claude-hover);
+  }
+
+  .input-footnote {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 6px;
+    text-align: center;
+  }
+
+  /* ── FULLSCREEN HUD OVERLAY TOGGLE ── */
+  #hud-overlay-banner {
+    position: absolute;
+    top: 60px;
+    right: 20px;
+    background: rgba(10, 16, 24, 0.85);
+    border: 1px solid rgba(0, 212, 255, 0.35);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-family: var(--font-mono);
+    color: var(--accent-cyan);
+    font-size: 12px;
+    display: none;
+    z-index: 50;
+    box-shadow: 0 0 20px rgba(0, 212, 255, 0.25);
+  }
+  #hud-overlay-banner.visible {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  /* ── CUSTOM KAIN LOGO ── */
+  .kain-logo-img {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    object-fit: cover;
+  }
+  .welcome-star-ring img {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+  }
+  .kain-avatar-icon img {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  /* ── CLAUDE-STYLE INTERNAL WORKSPACE (TERMINAL / CODE / BROWSER) ── */
+  .ws-btn {
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.15s ease;
+  }
+  .ws-btn:hover, .ws-btn.active {
+    background: var(--bg-card-hover);
+    border-color: var(--accent-claude);
+    color: var(--text-primary);
+  }
+
+  #workspace-pane {
+    width: 0;
+    height: 100%;
+    background: #171615;
+    border-left: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: width 0.25s ease;
+    z-index: 12;
+    flex-shrink: 0;
+  }
+  #workspace-pane.open {
+    width: 46%;
+    min-width: 420px;
+  }
+  .ws-header {
+    height: 52px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #1C1B1A;
+  }
+  .ws-tabs {
+    display: flex;
+    gap: 6px;
+  }
+  .ws-tab {
+    padding: 6px 12px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 500;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .ws-tab.active {
+    background: var(--bg-card);
+    border-color: var(--border-hover);
+    color: var(--text-primary);
+  }
+  .ws-panel {
+    display: none;
+    flex: 1;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 12px;
+    gap: 10px;
+  }
+  .ws-panel.active {
+    display: flex;
+  }
+  .ws-bar {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .ws-input {
+    flex: 1;
+    background: #232220;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 7px 10px;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    outline: none;
+  }
+  .ws-input:focus {
+    border-color: var(--accent-claude);
+  }
+  .ws-action-btn {
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-hover);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .ws-action-btn:hover {
+    background: var(--bg-card-hover);
+  }
+  .ws-action-btn.primary {
+    background: var(--accent-claude);
+    border-color: var(--accent-claude);
+    color: #fff;
+  }
+  .term-output {
+    flex: 1;
+    background: #111110;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 12px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #D6D3CD;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    user-select: text;
+  }
+  .code-editor {
+    flex: 1;
+    background: #141413;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 12px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.5;
+    color: #ECECEC;
+    resize: none;
+    outline: none;
+    user-select: text;
+  }
+  .code-console {
+    height: 130px;
+    background: #111110;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #A7F3D0;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    user-select: text;
+  }
+  .browser-frame {
+    flex: 1;
+    width: 100%;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: #fff;
+  }
+
+  /* ── CLAUDE-STYLE CUSTOMIZATION SETTINGS MODAL ── */
+  #customize-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+  }
+  #customize-modal.open {
+    display: flex;
+  }
+  .modal-card {
+    width: 92%;
+    max-width: 640px;
+    max-height: 86vh;
+    background: #21201E;
+    border: 1px solid var(--border-hover);
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  }
+  .modal-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .modal-header h2 {
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .modal-body {
+    padding: 18px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .setting-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .setting-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .setting-input, .setting-textarea, .setting-select {
+    background: #171615;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 9px 11px;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    outline: none;
+  }
+  .setting-input:focus, .setting-textarea:focus, .setting-select:focus {
+    border-color: var(--accent-claude);
+  }
+  .setting-textarea {
+    min-height: 76px;
+    resize: vertical;
+  }
+  .model-form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .custom-model-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: #181716;
+    border: 1px solid var(--border-subtle);
+    font-size: 13px;
+  }
+  .thinking-dots {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    color: var(--text-secondary);
+    font-size: 13.5px;
+  }
+  .thinking-dots span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-claude);
+    animation: pulse 0.9s infinite alternate;
+  }
+  .thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+  /* ── CLAUDE-STYLE BACKGROUND WORK STEP PILL ── */
+  .work-step-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    background: #232220;
+    border: 1px solid var(--border-subtle);
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    width: fit-content;
+  }
+  .work-step-pill:hover {
+    border-color: var(--border-hover);
+    color: var(--text-primary);
+  }
+  .work-step-pill.running .work-step-icon {
+    color: var(--accent-claude);
+    animation: pulse 0.8s infinite alternate;
+  }
+  .work-step-pill.done .work-step-icon {
+    color: var(--accent-green);
+  }
+</style>
+</head>
+<body>
+
+<div id="app-root">
+
+  <!-- 3D HOLOGRAPHIC THREE.JS CANVAS -->
+  <div id="holo-container">
+    <canvas id="three-canvas"></canvas>
+  </div>
+
+  <!-- HUD DISMISS BANNER (WHEN HUD IS BOOSTED) -->
+  <div id="hud-overlay-banner">
+    <span>🔮 3D ARC REACTOR HUD ACTIVE</span>
+    <button class="btn-holo-toggle" id="btn-close-hud" style="padding: 2px 8px; font-size: 11px;">Minimize HUD</button>
+  </div>
+
+  <!-- CLAUDE DESKTOP SIDEBAR -->
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand-group">
+        <img class="kain-logo-img" src="../assets/kain_logo.png" alt="KAIN">
+        <span>KAIN</span>
+      </div>
+      <button class="icon-btn" id="btn-collapse-sidebar" title="Collapse sidebar">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+          <line x1="9" y1="3" x2="9" y2="21"/>
+        </svg>
+      </button>
+    </div>
+
+    <button class="btn-new-chat" id="btn-new-chat">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="12" y1="5" x2="12" y2="19"/>
+        <line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>
+      <span>New chat</span>
+    </button>
+
+    <div class="sidebar-section-title">Recents</div>
+    <div class="sidebar-nav" id="sidebar-recents">
+      <div class="nav-item active" id="nav-current-chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span id="current-chat-title">New conversation</span>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="user-badge">
+        <div class="user-avatar">B</div>
+        <div class="user-details">
+          <div class="user-name">Boss</div>
+          <div class="user-role">Online · Claps Ready</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:4px;">
+        <button class="icon-btn" id="btn-customize" onclick="openCustomizeModal()" title="Customization & Custom Models">⚙</button>
+        <button class="icon-btn" id="btn-manual-wake" title="Wake KAIN">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN CHAT PANE -->
+  <main id="main-pane">
+    <header class="app-header">
+      <div class="header-left">
+        <button class="icon-btn" id="btn-expand-sidebar" title="Open sidebar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+
+        <!-- CLAUDE MODEL SELECTOR POPOVER -->
+        <div class="model-selector-wrapper" id="model-popover-wrap">
+          <button class="model-selector" id="btn-model-selector">
+            <span id="model-label-name" style="color: var(--accent-claude); font-weight: 600;">🧠 Nemotron 3 Ultra</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="model-popover" id="model-popover">
+            <div class="popover-title">SELECT INTELLIGENCE ENGINE</div>
+            <div class="popover-item active" data-mode="office_reasoning" onclick="selectModel('office_reasoning', '🧠 Nemotron 3 Ultra')">
+              <div class="item-title">🧠 Nemotron 3 Ultra (Default)</div>
+              <div class="item-desc">nvidia/nemotron-3-ultra-550b-a55b:free via API.</div>
+            </div>
+            <div class="popover-item" data-mode="auto" onclick="selectModel('auto', '⚡ Auto-Router')">
+              <div class="item-title">⚡ Auto-Router</div>
+              <div class="item-desc">Auto-routes to Nemotron 3 Ultra, Flint, or Vision based on your request.</div>
+            </div>
+            <div class="popover-item" data-mode="coding" onclick="selectModel('coding', '💻 Flint Code')">
+              <div class="item-title">💻 Flint Code Engine</div>
+              <div class="item-desc">High precision for coding, debugging, and multi-file engineering.</div>
+            </div>
+            <div class="popover-item" data-mode="vision" onclick="selectModel('vision', '👁️ Nemotron Vision')">
+              <div class="item-title">👁️ Nemotron Vision</div>
+              <div class="item-desc">Screen inspection, GUI tasks, and image comprehension.</div>
+            </div>
+            <div id="custom-models-slot"></div>
+            <div class="popover-item" onclick="modelPopover.classList.remove('open'); openCustomizeModal();" style="border-top:1px solid var(--border-subtle);margin-top:4px;">
+              <div class="item-title" style="color:var(--accent-claude);">+ Add Custom Model / API</div>
+              <div class="item-desc">Configure OpenAI, Anthropic, Gemini, or local Ollama models.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <button class="ws-btn" onclick="openWorkspace('terminal')" title="Internal Terminal">⌘ Terminal</button>
+        <button class="ws-btn" onclick="openWorkspace('code')" title="Internal Code Editor">{} Code</button>
+        <button class="ws-btn" onclick="openWorkspace('browser')" title="Internal Browser">🌐 Browser</button>
+        <div class="status-pill standby" id="status-pill">
+          <div class="status-dot"></div>
+          <span id="status-label">STANDING BY</span>
+        </div>
+        <button class="btn-holo-toggle" id="btn-toggle-hud" title="Toggle 3D Arc Reactor Hologram HUD">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <circle cx="12" cy="12" r="4"/>
+            <line x1="4.93" y1="4.93" x2="9.17" y2="9.17"/>
+            <line x1="14.83" y1="14.83" x2="19.07" y2="19.07"/>
+          </svg>
+          <span>Holo HUD</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- CHAT MESSAGES SCROLL CONTAINER -->
+    <div id="chat-container">
+      <div class="chat-inner" id="chat-stream">
+        
+        <!-- INITIAL WELCOME HERO (CLAUDE STYLE) -->
+        <div id="welcome-hero">
+          <div class="welcome-star-ring">
+            <img src="../assets/kain_logo.png" alt="KAIN">
+          </div>
+          <h1 class="welcome-title">Good day, Boss.</h1>
+          <p class="welcome-subtitle">
+            K.A.I.N. is running locally on your laptop with full computer powers. Double-clap 👏 👏 or say <em>"Hey Kain"</em> to speak, or command me below.
+          </p>
+
+          <div class="quick-cards-grid">
+            <div class="quick-card" onclick="promptAction('Set volume to half')">
+              <div class="quick-card-title">🔊 Audio Control</div>
+              <div class="quick-card-desc">"Set volume to half" or mute audio.</div>
+            </div>
+            <div class="quick-card" onclick="promptAction('Take a screenshot and save to desktop')">
+              <div class="quick-card-title">📸 Screen Capture</div>
+              <div class="quick-card-desc">Capture display and save to Desktop.</div>
+            </div>
+            <div class="quick-card" onclick="promptAction('Generate a PowerPoint presentation about autonomous AI agents on my desktop')">
+              <div class="quick-card-title">📊 Create Presentation</div>
+              <div class="quick-card-desc">Create real .pptx slides on Desktop.</div>
+            </div>
+            <div class="quick-card" onclick="promptAction('Generate an image of a high tech arc reactor in a dark lab')">
+              <div class="quick-card-title">🎨 AI Image Generator</div>
+              <div class="quick-card-desc">Generate images directly onto Desktop.</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- BOTTOM INPUT BAR (CLAUDE DESKTOP STYLE) -->
+    <div id="input-outer-wrap">
+      <div class="input-box-container">
+        <textarea id="user-textarea" placeholder="Message KAIN... (or hold Space to speak, double-clap to wake)" rows="1"></textarea>
+        
+        <div class="input-toolbar">
+          <div class="toolbar-left">
+            <div class="sys-badge" id="sys-vitals-badge">
+              <span>CPU <strong id="val-cpu" style="color:var(--text-primary);">--%</strong></span>
+              <span>RAM <strong id="val-ram" style="color:var(--text-primary);">--%</strong></span>
+              <span>BAT <strong id="val-bat" style="color:var(--text-primary);">--%</strong></span>
+            </div>
+          </div>
+
+          <div class="toolbar-right">
+            <button class="mic-button" id="btn-mic" title="Hold Space or click to talk">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="23"/>
+                <line x1="8" y1="23" x2="16" y2="23"/>
+              </svg>
+            </button>
+            <button class="send-button" id="btn-send" title="Send message">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="19" x2="12" y2="5"/>
+                <polyline points="5 12 12 5 19 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="input-footnote">
+        KAIN acts under your explicit permission. Dangerous system actions require your confirmation.
+      </div>
+    </div>
+  </main>
+
+  <!-- CLAUDE-STYLE INTERNAL WORKSPACE (TERMINAL / CODE / BROWSER) -->
+  <aside id="workspace-pane">
+    <div class="ws-header">
+      <div class="ws-tabs">
+        <button class="ws-tab active" data-tab="terminal" onclick="switchWorkspaceTab('terminal')">⌘ Terminal</button>
+        <button class="ws-tab" data-tab="code" onclick="switchWorkspaceTab('code')">{} Code</button>
+        <button class="ws-tab" data-tab="browser" onclick="switchWorkspaceTab('browser')">🌐 Browser</button>
+      </div>
+      <button class="icon-btn" onclick="closeWorkspace()" title="Close Workspace">✕</button>
+    </div>
+
+    <!-- INTERNAL TERMINAL -->
+    <div class="ws-panel active" id="ws-panel-terminal">
+      <div class="term-output" id="term-output">K.A.I.N. Internal PowerShell Terminal
+Type any command below and press Enter.</div>
+      <div class="ws-bar">
+        <span id="term-cwd" style="font-family:var(--font-mono);font-size:11.5px;color:var(--accent-claude);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">PS&gt;</span>
+        <input class="ws-input" id="term-input" placeholder="e.g. dir, python --version, ipconfig" />
+        <button class="ws-action-btn primary" onclick="runTerminalCmd()">Run</button>
+        <button class="ws-action-btn" onclick="document.getElementById('term-output').textContent=''">Clear</button>
+      </div>
+    </div>
+
+    <!-- INTERNAL CODE PLACE -->
+    <div class="ws-panel" id="ws-panel-code">
+      <div class="ws-bar">
+        <input class="ws-input" id="code-path" value="d:\KAIN CORP\MyAI\scratch.py" placeholder="File path..." />
+        <button class="ws-action-btn" onclick="codeLoad()">Open</button>
+        <button class="ws-action-btn" onclick="codeSave()">Save</button>
+        <button class="ws-action-btn primary" onclick="codeRun()">▶ Run</button>
+      </div>
+      <textarea class="code-editor" id="code-editor" spellcheck="false" placeholder="# Write or open code here, Boss...
+print('Hello from KAIN Code Place!')"></textarea>
+      <div class="code-console" id="code-console">Output will appear here...</div>
+    </div>
+
+    <!-- INTERNAL BROWSER -->
+    <div class="ws-panel" id="ws-panel-browser">
+      <div class="ws-bar">
+        <button class="ws-action-btn" onclick="browserNav('back')" title="Back">←</button>
+        <button class="ws-action-btn" onclick="browserNav('forward')" title="Forward">→</button>
+        <input class="ws-input" id="browser-url" value="https://en.wikipedia.org/wiki/Artificial_intelligence" placeholder="Enter URL or search..." />
+        <button class="ws-action-btn primary" onclick="browserGo()">Go</button>
+      </div>
+      <iframe class="browser-frame" id="browser-frame" src="about:blank" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+    </div>
+  </aside>
+
+</div>
+
+<!-- CUSTOMIZATION & CUSTOM MODELS MODAL -->
+<div id="customize-modal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h2>Customize KAIN &amp; Models</h2>
+      <button class="icon-btn" onclick="closeCustomizeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="setting-group">
+        <label class="setting-label">Custom Instructions (What should KAIN know about you &amp; how to respond?)</label>
+        <textarea class="setting-textarea" id="cust-instructions" placeholder="e.g. Always keep answers concise, use bullet points, and prioritize Python."></textarea>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-primary);cursor:pointer;">
+          <input type="checkbox" id="cust-voice" checked />
+          <span>Enable Voice Readout (TTS)</span>
+        </label>
+        <div style="display:flex;justify-content:flex-end;">
+          <button class="ws-action-btn primary" onclick="saveCustomization()">Save Preferences</button>
+        </div>
+      </div>
+
+      <div style="border-top:1px solid var(--border-subtle);padding-top:14px;" class="setting-group">
+        <label class="setting-label">Add Extra Model with API</label>
+        <div class="model-form-grid">
+          <input class="setting-input" id="cm-name" placeholder="Display Name (e.g. Claude 3.5 Sonnet)" />
+          <select class="setting-select" id="cm-provider" onchange="onProviderChange()">
+            <option value="openai_compat">OpenAI-Compatible / OpenRouter / Ollama</option>
+            <option value="anthropic">Anthropic (Claude API)</option>
+            <option value="gemini">Google Gemini API</option>
+          </select>
+          <input class="setting-input" id="cm-url" value="https://openrouter.ai/api/v1/chat/completions" placeholder="API Endpoint URL" />
+          <input class="setting-input" id="cm-id" placeholder="Model ID (e.g. gpt-4o, claude-3-5-sonnet-latest)" />
+        </div>
+        <input class="setting-input" id="cm-key" type="password" placeholder="API Key (stored locally)" />
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span id="cm-status" style="font-size:12px;color:var(--text-secondary);"></span>
+          <div style="display:flex;gap:8px;">
+            <button class="ws-action-btn" onclick="testCustomModel()">Test Connection</button>
+            <button class="ws-action-btn primary" onclick="addCustomModel()">+ Add Model</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <label class="setting-label">Saved Custom Models</label>
+        <div id="custom-models-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ──────────────────────────────────────────────
+   STATE & CORE VARIABLES
+   ────────────────────────────────────────────── */
+const state = {
+  status: 'standby',
+  hudBoosted: false,
+  isRecording: false,
+  queryCount: 0,
+  modelMode: 'office_reasoning'
+};
+
+/* ──────────────────────────────────────────────
+   MODEL SELECTOR POPOVER
+   ────────────────────────────────────────────── */
+const btnModelSelector = document.getElementById('btn-model-selector');
+const modelPopover = document.getElementById('model-popover');
+const modelLabelName = document.getElementById('model-label-name');
+
+btnModelSelector.addEventListener('click', (e) => {
+  e.stopPropagation();
+  modelPopover.classList.toggle('open');
+});
+
+document.addEventListener('click', (e) => {
+  if (!modelPopover.contains(e.target) && e.target !== btnModelSelector) {
+    modelPopover.classList.remove('open');
+  }
+});
+
+function selectModel(mode, label) {
+  state.modelMode = mode;
+  modelLabelName.textContent = label;
+  document.querySelectorAll('.popover-item').forEach(item => {
+    item.classList.toggle('active', item.dataset.mode === mode);
+  });
+  modelPopover.classList.remove('open');
+}
+
+/* ──────────────────────────────────────────────
+   THREE.JS 3D ARC REACTOR SCENE (IRON MAN HUD)
+   ────────────────────────────────────────────── */
+const canvas = document.getElementById('three-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 0, 7);
+
+const coreGeo = new THREE.SphereGeometry(0.7, 32, 32);
+const coreMat = new THREE.MeshBasicMaterial({ color: 0x00d4ff, wireframe: true, transparent: true, opacity: 0.8 });
+const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+scene.add(coreMesh);
+
+const haloGeo = new THREE.SphereGeometry(0.9, 24, 24);
+const haloMat = new THREE.MeshBasicMaterial({ color: 0xd97757, wireframe: false, transparent: true, opacity: 0.15 });
+const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+scene.add(haloMesh);
+
+const rings = [];
+const ringConfigs = [
+  { r: 1.6, tube: 0.02, color: 0x00d4ff, rx: 0.4, ry: 0.2 },
+  { r: 2.1, tube: 0.015, color: 0xd97757, rx: -0.6, ry: 0.5 },
+  { r: 2.6, tube: 0.02, color: 0x00d4ff, rx: 0.8, ry: -0.4 },
+  { r: 3.1, tube: 0.01, color: 0x34d399, rx: -0.3, ry: 0.9 }
+];
+
+ringConfigs.forEach(cfg => {
+  const geo = new THREE.TorusGeometry(cfg.r, cfg.tube, 16, 64);
+  const mat = new THREE.MeshBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.55 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.rotation.x = cfg.rx;
+  mesh.rotation.y = cfg.ry;
+  scene.add(mesh);
+  rings.push({ mesh, speed: (Math.random() - 0.5) * 0.02 });
+});
+
+const partCount = 450;
+const partGeo = new THREE.BufferGeometry();
+const partPos = new Float32Array(partCount * 3);
+for (let i = 0; i < partCount * 3; i++) {
+  partPos[i] = (Math.random() - 0.5) * 14;
+}
+partGeo.setAttribute('position', new THREE.BufferAttribute(partPos, 3));
+const partMat = new THREE.PointsMaterial({ color: 0x00d4ff, size: 0.04, transparent: true, opacity: 0.45 });
+const particles = new THREE.Points(partGeo, partMat);
+scene.add(particles);
+
+let animSpeed = 1.0;
+function animate() {
+  requestAnimationFrame(animate);
+
+  const t = Date.now() * 0.001;
+  const pulse = Math.sin(t * 3) * 0.1 + 1.0;
+  coreMesh.scale.set(pulse, pulse, pulse);
+  coreMesh.rotation.y += 0.015 * animSpeed;
+  coreMesh.rotation.x += 0.008 * animSpeed;
+
+  haloMesh.scale.set(pulse * 1.15, pulse * 1.15, pulse * 1.15);
+
+  rings.forEach((r, idx) => {
+    r.mesh.rotation.z += r.speed * animSpeed;
+    r.mesh.rotation.x += r.speed * 0.5 * animSpeed;
+  });
+
+  particles.rotation.y += 0.0015;
+
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ──────────────────────────────────────────────
+   UI CONTROL & BRIDGES (PYWEBVIEW)
+   ────────────────────────────────────────────── */
+const statusPill = document.getElementById('status-pill');
+const statusLabel = document.getElementById('status-label');
+const holoContainer = document.getElementById('holo-container');
+const hudBanner = document.getElementById('hud-overlay-banner');
+
+window.setStatus = function(s) {
+  state.status = s;
+  statusPill.className = 'status-pill ' + s;
+  statusLabel.textContent = s.toUpperCase();
+
+  if (s === 'listening') {
+    animSpeed = 2.8;
+    coreMat.color.setHex(0x00d4ff);
+    holoContainer.classList.add('boosted');
+  } else if (s === 'processing') {
+    animSpeed = 3.5;
+    coreMat.color.setHex(0xd97757);
+    holoContainer.classList.add('boosted');
+  } else if (s === 'speaking') {
+    animSpeed = 2.0;
+    coreMat.color.setHex(0x34d399);
+    holoContainer.classList.add('boosted');
+  } else {
+    animSpeed = 1.0;
+    coreMat.color.setHex(0x00d4ff);
+    if (!state.hudBoosted) holoContainer.classList.remove('boosted');
+  }
+};
+
+window.onWakeDetected = function() {
+  window.setStatus('listening');
+  animSpeed = 5.0;
+  setTimeout(() => {
+    if (state.status === 'listening') animSpeed = 2.5;
+  }, 1000);
+};
+
+window.onListeningStart = function() {
+  window.setStatus('listening');
+  document.getElementById('btn-mic').classList.add('recording');
+};
+
+window.onListeningEnd = function() {
+  document.getElementById('btn-mic').classList.remove('recording');
+};
+
+window.onProcessing = function() {
+  window.setStatus('processing');
+};
+
+window.onResponse = function(text) {
+  removeThinking();
+  window.setStatus('standby');
+  refreshRecents();
+};
+
+window.playAudio = function(b64) {
+  try {
+    const snd = new Audio('data:audio/mp3;base64,' + b64);
+    snd.onended = () => { window.setStatus('standby'); };
+    snd.onerror = () => { window.setStatus('standby'); };
+    snd.play();
+  } catch(e) {
+    window.setStatus('standby');
+  }
+};
+
+window.updateSystemStats = function(stats) {
+  if (stats.cpu !== undefined) document.getElementById('val-cpu').textContent = Math.round(stats.cpu) + '%';
+  if (stats.ram !== undefined) document.getElementById('val-ram').textContent = Math.round(stats.ram) + '%';
+  if (stats.battery !== undefined && stats.battery >= 0) {
+    document.getElementById('val-bat').textContent = Math.round(stats.battery) + '%';
+  } else {
+    document.getElementById('val-bat').textContent = 'AC';
+  }
+};
+
+/* ── PERMISSION REQUEST RENDERING ── */
+window.onPermissionRequest = function(actionId, description) {
+  const stream = document.getElementById('chat-stream');
+  
+  const row = document.createElement('div');
+  row.className = 'message-row kain';
+  
+  const wrap = document.createElement('div');
+  wrap.className = 'kain-msg-wrapper';
+  
+  const icon = document.createElement('div');
+  icon.className = 'kain-avatar-icon';
+  icon.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>`;
+
+  const card = document.createElement('div');
+  card.className = 'perm-card';
+  card.innerHTML = `
+    <div class="perm-header">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+      </svg>
+      <span>AUTHORIZATION REQUIRED</span>
+    </div>
+    <div class="perm-desc">${escapeHtml(description)}</div>
+    <div class="perm-actions">
+      <button class="btn-perm deny" id="btn-deny-${actionId}">Deny</button>
+      <button class="btn-perm allow" id="btn-allow-${actionId}">Authorize</button>
+    </div>
+  `;
+
+  wrap.appendChild(icon);
+  wrap.appendChild(card);
+  row.appendChild(wrap);
+  stream.appendChild(row);
+
+  document.getElementById(`btn-allow-${actionId}`).onclick = () => {
+    card.innerHTML = `<span style="color:var(--accent-green); font-size:13px; font-weight:600;">✓ Action Authorized by Boss</span>`;
+    if (window.pywebview) window.pywebview.api.confirm_action(actionId, true);
+  };
+  document.getElementById(`btn-deny-${actionId}`).onclick = () => {
+    card.innerHTML = `<span style="color:var(--text-muted); font-size:13px;">✕ Action Denied</span>`;
+    if (window.pywebview) window.pywebview.api.confirm_action(actionId, false);
+  };
+
+  scrollToBottom();
+};
+
+/* ── ADD MESSAGES ── */
+window.addMessage = function(role, text) {
+  if (!text || !text.trim()) return;
+  if (role === 'kain') removeThinking();
+
+  const stream = document.getElementById('chat-stream');
+  
+  const hero = document.getElementById('welcome-hero');
+  if (hero) hero.style.display = 'none';
+
+  const row = document.createElement('div');
+  row.className = 'message-row ' + role;
+
+  if (role === 'user') {
+    const titleEl = document.getElementById('current-chat-title');
+    if (titleEl && titleEl.textContent === 'New conversation') {
+      titleEl.textContent = text.length > 28 ? text.slice(0, 28) + '...' : text;
+    }
+    const bubble = document.createElement('div');
+    bubble.className = 'user-bubble';
+    bubble.textContent = text;
+    row.appendChild(bubble);
+  } else {
+    const wrap = document.createElement('div');
+    wrap.className = 'kain-msg-wrapper';
+
+    const icon = document.createElement('div');
+    icon.className = 'kain-avatar-icon';
+    icon.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>`;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'kain-bubble';
+    bubble.innerHTML = renderMarkdown(text);
+
+    wrap.appendChild(icon);
+    wrap.appendChild(bubble);
+    row.appendChild(wrap);
+  }
+
+  stream.appendChild(row);
+  scrollToBottom();
+};
+
+function scrollToBottom() {
+  const c = document.getElementById('chat-container');
+  c.scrollTop = c.scrollHeight;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function renderMarkdown(text) {
+  const formatInline = (str) => {
+    return str
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  };
+
+  const lines = escapeHtml(text).split('\n');
+  let html = '';
+  let inUl = false;
+  let inOl = false;
+
+  const closeLists = () => {
+    if (inUl) { html += '</ul>'; inUl = false; }
+    if (inOl) { html += '</ol>'; inOl = false; }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      closeLists();
+      continue;
+    }
+    const hMatch = line.match(/^#{1,4}\s+(.*)$/);
+    if (hMatch) {
+      closeLists();
+      html += `<h3>${formatInline(hMatch[1])}</h3>`;
+      continue;
+    }
+    const ulMatch = line.match(/^[-*•]\s+(.*)$/);
+    if (ulMatch) {
+      if (inOl) { html += '</ol>'; inOl = false; }
+      if (!inUl) { html += '<ul>'; inUl = true; }
+      html += `<li>${formatInline(ulMatch[1])}</li>`;
+      continue;
+    }
+    const olMatch = line.match(/^\d+\.\s+(.*)$/);
+    if (olMatch) {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      if (!inOl) { html += '<ol>'; inOl = true; }
+      html += `<li>${formatInline(olMatch[1])}</li>`;
+      continue;
+    }
+    closeLists();
+    html += `<p>${formatInline(line)}</p>`;
+  }
+  closeLists();
+  return html;
+}
+
+/* ──────────────────────────────────────────────
+   INPUT & USER ACTIONS
+   ────────────────────────────────────────────── */
+const textarea = document.getElementById('user-textarea');
+const btnSend = document.getElementById('btn-send');
+const btnMic = document.getElementById('btn-mic');
+
+textarea.addEventListener('input', () => {
+  textarea.style.height = 'auto';
+  textarea.style.height = Math.min(textarea.scrollHeight, 180) + 'px';
+  if (textarea.value.trim().length > 0) {
+    btnSend.classList.add('active');
+  } else {
+    btnSend.classList.remove('active');
+  }
+});
+
+textarea.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+btnSend.addEventListener('click', sendMessage);
+
+function sendMessage() {
+  const text = textarea.value.trim();
+  if (!text) return;
+  
+  // Single print: UI adds it once immediately
+  window.addMessage('user', text);
+  showThinking();
+  window.setStatus('processing');
+  textarea.value = '';
+  textarea.style.height = 'auto';
+  btnSend.classList.remove('active');
+
+  if (window.pywebview) {
+    window.pywebview.api.send_message(text, state.modelMode);
+  }
+}
+
+function promptAction(q) {
+  textarea.value = q;
+  textarea.focus();
+  sendMessage();
+}
+
+btnMic.addEventListener('click', () => {
+  if (window.pywebview) {
+    window.pywebview.api.start_listening();
+  }
+});
+
+let spacePressed = false;
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && e.target === document.body && !spacePressed) {
+    e.preventDefault();
+    spacePressed = true;
+    if (window.pywebview) window.pywebview.api.start_listening();
+  }
+});
+document.addEventListener('keyup', (e) => {
+  if (e.code === 'Space' && spacePressed) {
+    e.preventDefault();
+    spacePressed = false;
+  }
+});
+
+const sidebar = document.getElementById('sidebar');
+document.getElementById('btn-collapse-sidebar').onclick = () => sidebar.classList.add('collapsed');
+document.getElementById('btn-expand-sidebar').onclick = () => sidebar.classList.remove('collapsed');
+
+document.getElementById('btn-new-chat').onclick = () => {
+  const stream = document.getElementById('chat-stream');
+  const hero = document.getElementById('welcome-hero');
+  stream.innerHTML = '';
+  if (hero) {
+    hero.style.display = 'flex';
+    stream.appendChild(hero);
+  }
+  const titleEl = document.getElementById('current-chat-title');
+  if (titleEl) titleEl.textContent = 'New conversation';
+  window.setStatus('standby');
+  if (window.pywebview && window.pywebview.api.new_chat) {
+    window.pywebview.api.new_chat();
+  }
+};
+
+document.getElementById('btn-toggle-hud').onclick = () => {
+  state.hudBoosted = !state.hudBoosted;
+  if (state.hudBoosted) {
+    holoContainer.classList.add('fullscreen-hud');
+    hudBanner.classList.add('visible');
+  } else {
+    holoContainer.classList.remove('fullscreen-hud');
+    hudBanner.classList.remove('visible');
+  }
+};
+document.getElementById('btn-close-hud').onclick = () => {
+  state.hudBoosted = false;
+  holoContainer.classList.remove('fullscreen-hud');
+  hudBanner.classList.remove('visible');
+};
+
+document.getElementById('btn-manual-wake').onclick = () => {
+  if (window.pywebview) window.pywebview.api.wake();
+};
+
+/* ── INTERNAL WORKSPACE (TERMINAL / CODE / BROWSER) ── */
+const wsPane = document.getElementById('workspace-pane');
+function openWorkspace(tab) {
+  wsPane.classList.add('open');
+  switchWorkspaceTab(tab);
+}
+function closeWorkspace() {
+  wsPane.classList.remove('open');
+}
+function switchWorkspaceTab(tab) {
+  document.querySelectorAll('.ws-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.querySelectorAll('.ws-panel').forEach(p => p.classList.toggle('active', p.id === 'ws-panel-' + tab));
+  if (tab === 'browser') {
+    const f = document.getElementById('browser-frame');
+    if (f.src === 'about:blank') browserGo();
+  }
+}
+
+const termInput = document.getElementById('term-input');
+const termOutput = document.getElementById('term-output');
+const termCwd = document.getElementById('term-cwd');
+termInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') runTerminalCmd();
+});
+function runTerminalCmd() {
+  const cmd = termInput.value.trim();
+  if (!cmd) return;
+  termOutput.textContent += `\n\nPS> ${cmd}\n`;
+  termInput.value = '';
+  if (window.pywebview && window.pywebview.api.terminal_exec) {
+    window.pywebview.api.terminal_exec(cmd).then(res => {
+      if (res.cwd) termCwd.textContent = res.cwd.split('\\').pop() + '>';
+      if (res.output) termOutput.textContent += res.output + '\n';
+      termOutput.scrollTop = termOutput.scrollHeight;
+    });
+  }
+}
+
+function codeLoad() {
+  const p = document.getElementById('code-path').value.trim();
+  if (!p || !window.pywebview) return;
+  window.pywebview.api.code_read(p).then(res => {
+    if (res.ok) {
+      document.getElementById('code-editor').value = res.content;
+      document.getElementById('code-console').textContent = `Loaded: ${res.path}`;
+    } else {
+      document.getElementById('code-console').textContent = `Error: ${res.error}`;
+    }
+  });
+}
+function codeSave() {
+  const p = document.getElementById('code-path').value.trim();
+  const c = document.getElementById('code-editor').value;
+  if (!p || !window.pywebview) return;
+  window.pywebview.api.code_save(p, c).then(res => {
+    document.getElementById('code-console').textContent = res.ok ? `Saved: ${res.path}` : `Error: ${res.error}`;
+  });
+}
+function codeRun() {
+  const p = document.getElementById('code-path').value.trim();
+  const c = document.getElementById('code-editor').value;
+  if (!p || !window.pywebview) return;
+  document.getElementById('code-console').textContent = 'Running...';
+  window.pywebview.api.code_save(p, c).then(() => {
+    window.pywebview.api.code_run(p).then(res => {
+      document.getElementById('code-console').textContent = res.output || '(done)';
+    });
+  });
+}
+
+function browserGo() {
+  let raw = document.getElementById('browser-url').value.trim();
+  if (!raw) return;
+  if (!/^https?:\/\//i.test(raw)) {
+    raw = raw.includes('.') && !raw.includes(' ') ? 'https://' + raw : 'https://www.bing.com/search?q=' + encodeURIComponent(raw);
+    document.getElementById('browser-url').value = raw;
+  }
+  document.getElementById('browser-frame').src = raw;
+}
+document.getElementById('browser-url').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') browserGo();
+});
+function browserNav(dir) {
+  const f = document.getElementById('browser-frame');
+  try {
+    if (dir === 'back') f.contentWindow.history.back();
+    else f.contentWindow.history.forward();
+  } catch (e) {}
+}
+
+function showThinking() {
+  removeThinking();
+  const stream = document.getElementById('chat-stream');
+  const row = document.createElement('div');
+  row.className = 'message-row kain';
+  row.id = 'thinking-row';
+  row.innerHTML = `<div class="kain-msg-wrapper"><div class="kain-avatar-icon"><img src="../assets/kain_logo.png" alt="K"></div><div class="thinking-dots"><span></span><span></span><span></span></div></div>`;
+  stream.appendChild(row);
+  scrollToBottom();
+}
+function removeThinking() {
+  const el = document.getElementById('thinking-row');
+  if (el) el.remove();
+}
+
+window.onWorkStep = function(stepId, icon, label, status, workspaceTab) {
+  const stream = document.getElementById('chat-stream');
+  let pill = document.getElementById('work-step-' + stepId);
+  if (!pill) {
+    const row = document.createElement('div');
+    row.className = 'message-row kain';
+    row.innerHTML = `<div class="kain-msg-wrapper"><div class="kain-avatar-icon" style="opacity:0;"></div><div class="work-step-pill ${status}" id="work-step-${stepId}"><span class="work-step-icon">${escapeHtml(icon)}</span><span class="work-step-label">${escapeHtml(label)}</span></div></div>`;
+    stream.appendChild(row);
+    pill = document.getElementById('work-step-' + stepId);
+    if (workspaceTab) {
+      pill.onclick = () => openWorkspace(workspaceTab);
+      pill.title = 'Click to view in ' + workspaceTab + ' workspace';
+    }
+    scrollToBottom();
+  } else {
+    pill.className = 'work-step-pill ' + status;
+    pill.querySelector('.work-step-icon').textContent = icon;
+    pill.querySelector('.work-step-label').textContent = label;
+  }
+};
+
+window.syncCodeWorkspace = function(path, code, output) {
+  const p = document.getElementById('code-path');
+  const ed = document.getElementById('code-editor');
+  const con = document.getElementById('code-console');
+  if (p) p.value = path;
+  if (ed) ed.value = code;
+  if (con) con.textContent = output || '';
+};
+
+window.syncTerminalWorkspace = function(cmd, output) {
+  const out = document.getElementById('term-output');
+  if (out) {
+    out.textContent += `\n\nPS> ${cmd}\n${output}\n`;
+    out.scrollTop = out.scrollHeight;
+  }
+};
+
+window.syncBrowserWorkspace = function(url) {
+  const u = document.getElementById('browser-url');
+  const f = document.getElementById('browser-frame');
+  if (u) u.value = url;
+  if (f) f.src = url;
+};
+
+/* ── CUSTOMIZATION & CUSTOM MODELS ── */
+function openCustomizeModal() {
+  document.getElementById('customize-modal').classList.add('open');
+  refreshCustomizationUI();
+}
+function closeCustomizeModal() {
+  document.getElementById('customize-modal').classList.remove('open');
+}
+function onProviderChange() {
+  const prov = document.getElementById('cm-provider').value;
+  const urlEl = document.getElementById('cm-url');
+  if (prov === 'openai_compat') urlEl.value = 'https://openrouter.ai/api/v1/chat/completions';
+  else if (prov === 'anthropic') urlEl.value = 'https://api.anthropic.com/v1/messages';
+  else if (prov === 'gemini') urlEl.value = '';
+}
+function refreshCustomizationUI() {
+  if (!window.pywebview || !window.pywebview.api.get_customization) return;
+  window.pywebview.api.get_customization().then(cfg => {
+    document.getElementById('cust-instructions').value = cfg.custom_instructions || '';
+    document.getElementById('cust-voice').checked = cfg.voice_enabled !== false;
+    const list = document.getElementById('custom-models-list');
+    const slot = document.getElementById('custom-models-slot');
+    list.innerHTML = '';
+    slot.innerHTML = '';
+    const models = cfg.custom_models || [];
+    if (!models.length) {
+      list.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);">No custom models added yet.</div>';
+      return;
+    }
+    models.forEach(m => {
+      const row = document.createElement('div');
+      row.className = 'custom-model-row';
+      row.innerHTML = `<div><strong>${escapeHtml(m.name)}</strong> <span style="color:var(--text-muted);font-size:12px;">(${escapeHtml(m.provider)} · ${escapeHtml(m.model_id)})</span></div><button class="ws-action-btn" onclick="deleteCustomModel('${m.id}')">Delete</button>`;
+      list.appendChild(row);
+
+      const item = document.createElement('div');
+      item.className = 'popover-item';
+      item.dataset.mode = 'custom:' + m.id;
+      item.onclick = () => selectModel('custom:' + m.id, '✨ ' + m.name);
+      item.innerHTML = `<div class="item-title">✨ ${escapeHtml(m.name)}</div><div class="item-desc">${escapeHtml(m.model_id)} (${escapeHtml(m.provider)})</div>`;
+      slot.appendChild(item);
+    });
+  });
+}
+function saveCustomization() {
+  if (!window.pywebview) return;
+  const inst = document.getElementById('cust-instructions').value;
+  const voice = document.getElementById('cust-voice').checked;
+  window.pywebview.api.save_customization(inst, voice).then(() => {
+    document.getElementById('cm-status').textContent = 'Preferences saved!';
+  });
+}
+function _readModelForm() {
+  return {
+    name: document.getElementById('cm-name').value.trim(),
+    provider: document.getElementById('cm-provider').value,
+    base_url: document.getElementById('cm-url').value.trim(),
+    model_id: document.getElementById('cm-id').value.trim(),
+    api_key: document.getElementById('cm-key').value.trim(),
+  };
+}
+function testCustomModel() {
+  if (!window.pywebview) return;
+  const status = document.getElementById('cm-status');
+  status.textContent = 'Testing connection...';
+  window.pywebview.api.test_custom_model(_readModelForm()).then(res => {
+    status.textContent = res.ok ? `Connected! Reply: ${res.reply}` : `Failed: ${res.error}`;
+  });
+}
+function addCustomModel() {
+  if (!window.pywebview) return;
+  const data = _readModelForm();
+  window.pywebview.api.add_custom_model(data).then(res => {
+    const status = document.getElementById('cm-status');
+    if (res.ok) {
+      status.textContent = `Added ${data.name}!`;
+      document.getElementById('cm-name').value = '';
+      document.getElementById('cm-id').value = '';
+      document.getElementById('cm-key').value = '';
+      refreshCustomizationUI();
+    } else {
+      status.textContent = res.error || 'Could not add model.';
+    }
+  });
+}
+function deleteCustomModel(id) {
+  if (!window.pywebview) return;
+  window.pywebview.api.delete_custom_model(id).then(() => refreshCustomizationUI());
+}
+
+/* ── PERSISTENT RECENTS SIDEBAR ── */
+function refreshRecents() {
+  if (!window.pywebview || !window.pywebview.api.get_chats) return;
+  window.pywebview.api.get_chats().then(chats => {
+    const nav = document.getElementById('sidebar-recents');
+    nav.innerHTML = '';
+    if (!chats || !chats.length) {
+      nav.innerHTML = `<div class="nav-item active" id="nav-current-chat"><span>New conversation</span></div>`;
+      return;
+    }
+    chats.forEach(c => {
+      const div = document.createElement('div');
+      div.className = 'nav-item';
+      div.style.justifyContent = 'space-between';
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = c.title || 'Conversation';
+      titleSpan.style.overflow = 'hidden';
+      titleSpan.style.textOverflow = 'ellipsis';
+      titleSpan.onclick = () => loadChatById(c.id);
+      const delBtn = document.createElement('span');
+      delBtn.textContent = '✕';
+      delBtn.style.fontSize = '11px';
+      delBtn.style.opacity = '0.5';
+      delBtn.onclick = (e) => { e.stopPropagation(); deleteChatById(c.id); };
+      div.appendChild(titleSpan);
+      div.appendChild(delBtn);
+      nav.appendChild(div);
+    });
+  });
+}
+function loadChatById(id) {
+  if (!window.pywebview) return;
+  window.pywebview.api.load_chat(id).then(res => {
+    if (!res.ok) return;
+    const stream = document.getElementById('chat-stream');
+    stream.innerHTML = '';
+    (res.chat.messages || []).forEach(m => window.addMessage(m.role, m.text));
+  });
+}
+function deleteChatById(id) {
+  if (!window.pywebview) return;
+  window.pywebview.api.delete_chat(id).then(() => refreshRecents());
+}
+
+window.addEventListener('pywebviewready', () => {
+  console.log('[KAIN] PyWebview Native Bridge Ready.');
+  if (window.pywebview && window.pywebview.api.get_system_stats) {
+    window.pywebview.api.get_system_stats().then(window.updateSystemStats);
+  }
+  refreshCustomizationUI();
+  refreshRecents();
+});
+</script>
+
+</body>
+</html>

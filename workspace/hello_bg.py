@@ -1,0 +1,1 @@
+print('BG_CODE_OK')
