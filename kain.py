@@ -17,6 +17,7 @@ import pyperclip
 import sounddevice as sd
 import speech_recognition as sr
 import webview
+from action_policy import requires_confirmation
 
 ROOT      = Path(__file__).resolve().parent
 UI_DIR    = ROOT / "ui" / "index.html"
@@ -219,7 +220,7 @@ Put exactly one tag at the very end of your response when taking an action:
 Do NOT put JSON arrays or multi-line dumps inside [ACTION: ...]. Keep arguments short and simple."""
 
 ACTION_RE = re.compile(r'\[ACTION:\s*(\w+)\((.*)', re.IGNORECASE | re.DOTALL)
-DANGEROUS = {"run_command", "shutdown", "restart", "delete_file"}
+# Only these read-only actions may run without an explicit user confirmation.
 
 def _extract_action(reply: str) -> tuple[str, list[str]] | None:
     """Extract (func_name, args) from [ACTION: func(...)] handling nested parens/quotes and truncation."""
@@ -1438,8 +1439,8 @@ def _parse_and_execute_action(reply: str, user_text: str = "") -> bool:
     if func_name not in ACTION_DISPATCH:
         return False
 
-    if func_name in DANGEROUS:
-        action_id = str(uuid.uuid4())[:8]
+    if requires_confirmation(func_name):
+        action_id = str(uuid.uuid4())
         desc = f"Action: {func_name}({', '.join(args)}) — Permission to proceed, Boss?"
         _pending_actions[action_id] = {"func": func_name, "args": args}
         _js_permission(action_id, desc)
